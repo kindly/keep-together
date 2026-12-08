@@ -26,7 +26,8 @@ exec ${REAL_MV} "$@"
   // The entrypoint creates platform.db with `sqlite3 <file> 'PRAGMA …'`.
   sqlite3: `#!/bin/sh\n: >"$1"\n`,
   // Both record the prefix they were given and stop: the "server".
-  litestream: `#!/bin/sh\necho "litestream $KEEP_REPLICA_PREFIX" >>"$STUB_LOG"\n`,
+  // Litestream also leaves the sync interval it was given in STUB_INTERVAL.
+  litestream: `#!/bin/sh\necho "litestream $KEEP_REPLICA_PREFIX" >>"$STUB_LOG"\n[ -z "\${STUB_INTERVAL:-}" ] || echo "$LITESTREAM_SYNC_INTERVAL" >"$STUB_INTERVAL"\n`,
   api: `#!/bin/sh\necho "api $KEEP_REPLICA_PREFIX" >>"$STUB_LOG"\n`,
   // restore.sh <source> <dir>: exit STUB_RESTORE_<source> (default 3, no
   // backup); on 0 it leaves a restored platform.db naming its source.
@@ -502,5 +503,38 @@ describe('staging’s switch to demand (S1b: scripts/fly/staging-kept.sh)', () =
     expect(deploy.status, deploy.stderr).toBe(0)
     expect(kept()).toBe(false)
     expect(deploy.calls).toEqual(['litestream staging/g1'])
+  })
+})
+
+describe('LITESTREAM_SYNC_INTERVAL: how often writes go to S3', () => {
+  /** A boot over an existing platform.db (no restore), returning the interval Litestream got. */
+  function interval(env) {
+    fs.mkdirSync(data, { recursive: true })
+    fs.writeFileSync(path.join(data, 'platform.db'), '')
+    const file = path.join(tmp, 'interval')
+    fs.rmSync(file, { force: true })
+    const res = boot({ LITESTREAM_BUCKET: 'b', STUB_INTERVAL: file, ...env })
+    return { ...res, interval: fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : null }
+  }
+
+  test('1s unless set; staging may set a longer one', () => {
+    expect(interval({}).interval).toBe('1s')
+    expect(interval({ LITESTREAM_SYNC_INTERVAL: '30s' }).interval).toBe('30s')
+  })
+
+  test('prod is held to 1s', () => {
+    expect(interval({ KEEP_ENV: 'prod' }).interval).toBe('1s')
+    const res = interval({ KEEP_ENV: 'prod', LITESTREAM_SYNC_INTERVAL: '30s' })
+    expect(res.status).toBe(1)
+    expect(res.stderr).toContain('refused when KEEP_ENV=prod')
+    expect(res.interval).toBe(null)
+  })
+
+  test('a malformed interval stops the boot', () => {
+    for (const bad of ['0s', '1h', '30', 'abc']) {
+      const res = interval({ LITESTREAM_SYNC_INTERVAL: bad })
+      expect(res.status, bad).toBe(1)
+      expect(res.interval).toBe(null)
+    }
   })
 })

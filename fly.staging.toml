@@ -62,6 +62,11 @@ kill_timeout = 30
   # (scripts/fly/gocardless-secrets.sh staging). Redirect and webhook are
   # KEEP_APP_ORIGIN + /api/gocardless/{callback,webhook}.
   KEEP_GOCARDLESS = "sandbox"
+  # Litestream ships writes every 30 s, not 1 s: staging's S3 PUTs cost
+  # about $4 a month at 1 s. A crash loses up to 30 s of staging's writes.
+  # Prod is 1 s (the entrypoint refuses anything else there); the restore
+  # drill deploys with 1 s so it still measures prod's loss.
+  LITESTREAM_SYNC_INTERVAL = "30s"
 
 [mounts]
   source = "keep_data"

@@ -247,7 +247,9 @@ for source in $SOURCES; do
   run fly volumes create keep_data -a "$APP" --region "$REGION" --size 1 --yes >/dev/null
 
   started=$(date +%s)
-  run fly deploy -c fly.staging.toml -a "$APP" --image "$IMAGE" --ha=false --yes
+  # 1s, as on prod (staging's own is 30s): the loss check below is <= 1 s.
+  run fly deploy -c fly.staging.toml -a "$APP" --image "$IMAGE" --ha=false \
+    --env LITESTREAM_SYNC_INTERVAL=1s --yes
   wait_healthy
   boot=$(($(date +%s) - started))
   restore_line=$(fly logs -a "$APP" --no-tail 2>/dev/null | grep -o 'restore: all files [0-9.]*s' | tail -1 || true)

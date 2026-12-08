@@ -8,6 +8,11 @@
 #     Fly secrets (scripts/fly/staging.sh, keys from scripts/aws/backup.sh);
 #   KEEP_REPLICA_PREFIX
 #     set by the entrypoint: KEEP_ENV, plus a per-deploy part on staging.
+#   LITESTREAM_SYNC_INTERVAL
+#     how often new writes go to S3: the most a crash can lose. The
+#     entrypoint makes it 1s unless set, and refuses anything else on prod.
+#     Staging sets 30s (fly.staging.toml): each sync is S3 requests, and 1s
+#     cost about $4 a month of PUTs on an idle staging.
 #
 # Replica layout: <prefix>/platform.db/…, <prefix>/orgs/<tenant-id>.db/…
 # and <prefix>/files/<tenant-id>.db/… (an org's files db: scanned pages).
@@ -38,7 +43,7 @@ dbs:
       region: eu-west-2
       access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
       secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
-      sync-interval: 1s
+      sync-interval: ${LITESTREAM_SYNC_INTERVAL}
 
   # Every org file, including ones created while running (watch).
   - dir: /data/orgs
@@ -51,7 +56,7 @@ dbs:
       region: eu-west-2
       access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
       secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
-      sync-interval: 1s
+      sync-interval: ${LITESTREAM_SYNC_INTERVAL}
 
   # Every org's files db (store::files: scanned Gift Aid declarations),
   # made at an org's first scan, so watched like orgs/. Its own directory:
@@ -66,7 +71,7 @@ dbs:
       region: eu-west-2
       access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
       secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
-      sync-interval: 1s
+      sync-interval: ${LITESTREAM_SYNC_INTERVAL}
 
   # The restore drill's write-loss probe (scripts/ops/drill.sh marks).
   # Its own directory: never under orgs/, where the api and the boot
@@ -81,4 +86,4 @@ dbs:
       region: eu-west-2
       access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
       secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
-      sync-interval: 1s
+      sync-interval: ${LITESTREAM_SYNC_INTERVAL}

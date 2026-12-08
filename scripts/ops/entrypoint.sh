@@ -284,4 +284,16 @@ if [ -z "${LITESTREAM_BUCKET:-}" ]; then
   log "LITESTREAM_BUCKET unset: running the api without replication"
   exec api
 fi
+# How often Litestream ships new writes (litestream.yml): 1s unless set.
+# Prod is held to 1s: a longer interval is what a crash can lose.
+LITESTREAM_SYNC_INTERVAL=${LITESTREAM_SYNC_INTERVAL:-1s}
+case $LITESTREAM_SYNC_INTERVAL in
+[1-9]s | [1-9][0-9]s | [1-9]m) ;;
+*) log "LITESTREAM_SYNC_INTERVAL must be like 1s, 30s or 5m, not '$LITESTREAM_SYNC_INTERVAL'"; exit 1 ;;
+esac
+if [ "${KEEP_ENV:-}" = prod ] && [ "$LITESTREAM_SYNC_INTERVAL" != 1s ]; then
+  log "LITESTREAM_SYNC_INTERVAL is refused when KEEP_ENV=prod unless 1s"
+  exit 1
+fi
+export LITESTREAM_SYNC_INTERVAL
 exec litestream replicate -config /etc/litestream.yml -exec api

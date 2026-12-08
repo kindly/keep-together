@@ -293,7 +293,11 @@ blocked. Layout: `<prefix>/platform.db/…`,
 gets `staging/<generation>` (its `KEEP_RESET_GENERATION`, "Staging")
 because a reset recreates every file, and a fresh file must not meet the
 previous one's replica.
-It syncs every second, takes a full snapshot daily and keeps 7 days, so
+It syncs every second on prod and every 30 seconds on staging
+(`LITESTREAM_SYNC_INTERVAL` in `fly.staging.toml`: at 1 s staging's S3
+PUTs cost about $4 a month; the entrypoint refuses anything but 1 s on
+prod, and the restore drill deploys staging with 1 s), takes a full
+snapshot daily and keeps 7 days, so
 any point in the last week can be restored. Old object versions expire
 after 30 days. The IAM user `keep-litestream-<env>` can read, write and
 delete under its env's prefix only. Litestream needs delete for its own
