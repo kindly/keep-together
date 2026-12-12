@@ -1162,7 +1162,7 @@ sandbox):
 - The Docker build on Fly's builder: `node:24-trixie-slim`,
   `rust:1.97-slim-trixie`, BuildKit cache mounts.
 
-### Stripe (first sandbox run 2026-12-12, by hand)
+### Stripe (first sandbox run 2026-12-12)
 
 Everything Stripe was built and tested on the fake, from Stripe's
 documentation. Confirmed against the sandbox on 2026-12-12 with the
@@ -1186,17 +1186,20 @@ platform's keys (curl, the app's own bodies):
   (`checkout::create`). The session and its PaymentIntent carry our
   `keep_submission` metadata.
 
-Still to confirm on the deployed apps (keep-qc's nightly):
+On the deployed apps (keep-qc QC run 48989067478, 2026-12-12, all five
+sandbox tests green):
 
-- A v1 `account.updated` reaches the connected accounts endpoint with a
-  top-level `account`, and the signature verifies with the `whsec_…`
+- Every event (v1 `account.updated` included) is delivered to both
+  endpoints and accepted: the signature verifies with the `whsec_…`
   secret used whole.
-- A direct-charge Checkout Session's events (`checkout.session.completed`,
-  then the dispute's) arrive on the connected accounts endpoint.
-- Stripe's own Checkout page still has the field ids
-  `qc/flows/stripe-sandbox.spec.ts` fills in (`realCheckout`), and its
-  test card 4000 0000 0000 0259 disputes within the spec's two minutes.
-  That driver was written without a sandbox to run it against.
+- A direct-charge Checkout Session's events reach the connected accounts
+  endpoint: the paid gift, its contact and the donor's declaration are
+  made, and the disputed card (4000 0000 0000 0259) charges the gift back.
+- Stripe's hosted page now draws its whole form inside a `js.stripe.com`
+  frame with `payment-…Input` ids (`realCheckout` finds it by its card
+  field). Sessions turn Adaptive Pricing off, or a donor abroad is
+  offered their own currency and a payment that isn't GBP is never
+  recorded.
 
 ## Drill log
 
