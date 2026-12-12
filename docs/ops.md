@@ -202,8 +202,8 @@ per group: every call is the platform's key plus the group's account id.
 
 The api refuses to boot with `fake` or `test` on prod, with `live`
 anywhere else, with `test`/`live` and either secret missing, and with a
-key of the other mode. `off` needs nothing. No Fly config sets
-`KEEP_STRIPE` yet: every hosted app runs with Stripe off until step 4.
+key of the other mode. `off` needs nothing. `fly.staging.toml` and
+`fly.qc.toml` set `test` (since 2026-12-12); prod is not set up.
 
 Setting it up (the human, plan step S0; nothing on prod yet):
 

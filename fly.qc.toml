@@ -50,6 +50,10 @@ kill_timeout = 30
   # won't boot with sandbox until its three secrets are set
   # (scripts/fly/gocardless-secrets.sh qc).
   KEEP_GOCARDLESS = "sandbox"
+  # The platform's Stripe sandbox (shared by staging and keep-qc; docs/ops.md
+  # "Stripe"). Won't boot without KEEP_STRIPE_API_KEY and
+  # KEEP_STRIPE_WEBHOOK_SECRET (scripts/fly/stripe-secrets.sh).
+  KEEP_STRIPE = "test"
 
 [mounts]
   source = "keep_data"
