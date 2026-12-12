@@ -202,23 +202,33 @@ per group: every call is the platform's key plus the group's account id.
 
 The api refuses to boot with `fake` or `test` on prod, with `live`
 anywhere else, with `test`/`live` and either secret missing, and with a
-key of the other mode. `off` needs nothing. No Fly config sets
-`KEEP_STRIPE` yet: every hosted app runs with Stripe off until step 4.
+key of the other mode. `off` needs nothing. `fly.staging.toml` and
+`fly.qc.toml` set `test` (since 2026-12-12); prod is not set up.
 
 Setting it up (the human, plan step S0; nothing on prod yet):
 
-1. A Stripe account for the platform, with Connect switched on, and two
-   **sandboxes** in it: one for staging, one for keep-qc. Sandboxes are
-   isolated from each other, each with its own keys and webhook
-   endpoints.
-2. In each sandbox: a restricted API key, and a webhook endpoint that
-   listens to events on **connected accounts**, at
-   `<app origin>/api/stripe/webhook` (`https://keep-qc.fly.dev/…` for
-   keep-qc).
+1. A Stripe account for the platform, with Connect switched on (its
+   platform profile), and one **sandbox** (`keep together sandbox`, set
+   up 2026-12-12). An account that isn't activated gets one sandbox
+   only, so staging and keep-qc share it: each app has its own webhook
+   endpoint, and each stores the other's events as `unknown_account`
+   and never runs them (`api::stripe::webhook`).
+2. In the sandbox: one restricted API key, used by both apps, and a
+   webhook endpoint per app that listens to events on **connected
+   accounts**, at `<app origin>/api/stripe/webhook`
+   (`https://staging.keep-together.org.uk/…`,
+   `https://keep-qc.fly.dev/…`), API version pinned to
+   `client::VERSION`. The endpoints can be made with the API
+   (`POST /v1/webhook_endpoints`, `connect=true`) and a sandbox
+   secret key; the restricted key only in the Dashboard (API keys ›
+   Create secret key).
    - The key's calls: make connected accounts and their onboarding
      links (Accounts v2), read an account (v1), and on connected
      accounts make Checkout Sessions and read PaymentIntents, disputes
-     and events. Stripe doesn't list the permission names; a missing
+     and events (with `latest_charge` expanded). Each was tried with the
+     sandbox's key on 2026-12-12: Accounts (v2) write, connected
+     accounts read, Checkout Sessions write, PaymentIntents, Charges,
+     Disputes and Events read, allowed on connected accounts. A missing
      one is a 403 that names it, and the event that needed it waits and
      is retried once the key is put right.
    - The endpoint's events (`api::stripe::client`): `account.updated`,
@@ -254,13 +264,12 @@ one connected account, onboarded once by hand, and each run's group is
 given it (`POST /api/qc/stripe/connect`, behind `KEEP_QC_TOKEN`,
 `qc-` groups only; server/README.md "Stripe"):
 
-1. In the **keep-qc sandbox's** Stripe Dashboard, under Connect, create
-   a connected account in the United Kingdom with the properties the
-   app gives a group's: the full Stripe Dashboard, Stripe collecting
-   its fees from the account, Stripe carrying the losses (what
-   "Standard" was). Open its onboarding link and fill the form with
-   Stripe's test values until the account shows card payments enabled.
-   Copy its id (`acct_…`).
+1. In the sandbox, a connected account made with the app's own body
+   (`client::create_account`, v2) and its onboarding form filled with
+   Stripe's test values (date of birth 1901-01-01, codes `000000`) until
+   it shows card payments enabled. The one in use is
+   `acct_1UlqLp9iGHDchfO2` (made 2026-12-12, `keep_tenant` metadata
+   `keep-qc-sandbox`).
 2. `fly secrets set --stage -a keep-qc KEEP_QC_STRIPE_ACCOUNT=acct_…`
    (an id, so argv is fine; a secret only so that no deploy or config
    change is needed to replace it).
@@ -1153,28 +1162,37 @@ sandbox):
 - The Docker build on Fly's builder: `node:24-trixie-slim`,
   `rust:1.97-slim-trixie`, BuildKit cache mounts.
 
-### Stripe (nothing has run against Stripe yet)
+### Stripe (first sandbox run 2026-12-12, by hand)
 
 Everything Stripe was built and tested on the fake, from Stripe's
-documentation. The first run on a sandbox (staging by hand, keep-qc's
-nightly) must confirm:
+documentation. Confirmed against the sandbox on 2026-12-12 with the
+platform's keys (curl, the app's own bodies):
 
-- `POST /v2/core/accounts` and `POST /v2/core/account_links` accept our
-  bodies on the pinned `Stripe-Version` (`api::stripe::client::VERSION`),
-  and what a repeated idempotency key answers there. If v2 is refused,
-  `ACCOUNTS_API` flips to v1.
+- `POST /v2/core/accounts` accepts our body on the pinned
+  `Stripe-Version`; a repeated idempotency key answers the same account.
+  v2 stays.
+- `POST /v2/core/account_links` **refused** `account_onboarding.
+  configurations` (unknown field): dropped (`client::create_onboarding_link`).
 - `GET /v1/accounts/{id}` on a v2-made account carries
   `details_submitted`, `charges_enabled`, `payouts_enabled` and
-  `requirements`, and a v1 `account.updated` reaches the connected
-  accounts endpoint with a top-level `account`.
-- The webhook signature verifies with the `whsec_…` secret used whole.
-- The restricted key's permissions cover every call (a missing one is a
-  403 naming it).
-- Stripe accepts the platform for "Stripe carries the losses".
-- An account that isn't ours answers `403 account_invalid`.
+  `requirements`, and `controller` shows the full Dashboard, fees paid
+  by the account, Stripe carrying the losses and collecting the
+  requirements: Stripe accepts the platform for that.
+- An account that isn't ours answers `account_invalid`.
+- The restricted key's permissions cover every call (the list in
+  "Stripe" above).
+- `POST /v1/checkout/sessions` **refused** `payment_method_types`
+  (removed in `2026-09-30.endive`): now `allowed_payment_method_types`
+  (`checkout::create`). The session and its PaymentIntent carry our
+  `keep_submission` metadata.
+
+Still to confirm on the deployed apps (keep-qc's nightly):
+
+- A v1 `account.updated` reaches the connected accounts endpoint with a
+  top-level `account`, and the signature verifies with the `whsec_…`
+  secret used whole.
 - A direct-charge Checkout Session's events (`checkout.session.completed`,
-  then the dispute's) arrive on the connected accounts endpoint, and the
-  session and its PaymentIntent carry our `keep_submission` metadata.
+  then the dispute's) arrive on the connected accounts endpoint.
 - Stripe's own Checkout page still has the field ids
   `qc/flows/stripe-sandbox.spec.ts` fills in (`realCheckout`), and its
   test card 4000 0000 0000 0259 disputes within the spec's two minutes.
