@@ -87,6 +87,11 @@ pub async fn create(api: &Api, s: &NewSession<'_>) -> Result<Session, CallError>
         // `payment_method_types` is gone from Checkout Sessions since
         // 2026-09-30.endive (the sandbox refused it, 2026-12-12).
         ("allowed_payment_method_types[0]", "card"),
+        // Pounds only: Adaptive Pricing offers a donor abroad their own
+        // currency plus Stripe's 4% conversion fee, and a payment that
+        // isn't GBP is never recorded (`payments`). Seen on the keep-qc
+        // sandbox from a US runner, 2026-12-12.
+        ("adaptive_pricing[enabled]", "false"),
         ("line_items[0][quantity]", "1"),
         ("line_items[0][price_data][currency]", "gbp"),
         ("line_items[0][price_data][unit_amount]", amount.as_str()),
