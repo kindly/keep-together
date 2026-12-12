@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, Frame, Page } from '@playwright/test'
 import {
   expect,
   qcStripeConnect,
@@ -40,9 +40,8 @@ import { CODE, pressGive } from './stripe.helpers'
 // docs/ops.md "Stripe"). Stripe not answering skips with STRIPE
 // UNREACHABLE.
 //
-// Stripe's own payment page (`realCheckout`) was written from Stripe's
-// documented test cards and its page's field ids, with no sandbox to run
-// it against: the first run on keep-qc is its test.
+// Stripe's own payment page (`realCheckout`): its field ids were read off
+// the keep-qc sandbox (2026-12-12) and a payment made through them.
 
 /** Stripe's webhook, after the donor is back: how long it may take. */
 const WAIT_MS = 120_000
@@ -216,21 +215,39 @@ async function toStripe(
 /**
  * Stripe's hosted payment page, paid with `card`. Its fields are
  * Stripe's own (the email is the one the app passed and can't be
- * changed). The runner may be anywhere, so the country is set: a UK card
- * holder is asked a postcode.
+ * changed). Since late 2026 the whole form, the Donate button included,
+ * is inside one of the page's Stripe frames (`js.stripe.com/v3/elements-
+ * inner-…`), with `payment-…Input` ids: read off the keep-qc sandbox on
+ * 2026-12-12. The frame is found by its card field, not by its URL. The
+ * runner may be anywhere, so the country is set; a postcode is filled if
+ * Stripe asks one. Link's "save my information" is left unticked, or it
+ * wants a phone number.
  */
 async function realCheckout(donor: Page, who: Who, card: string) {
-  const number = donor.locator('#cardNumber')
-  await number.waitFor({ state: 'visible', timeout: 60_000 })
-  await number.fill(card)
-  await donor.locator('#cardExpiry').fill('12 / 34')
-  await donor.locator('#cardCvc').fill('123')
-  await donor.locator('#billingName').fill(`${who.firstName} ${who.lastName}`)
-  const country = donor.locator('#billingCountry')
+  let form: Frame | undefined
+  await expect
+    .poll(
+      async () => {
+        for (const f of donor.frames())
+          if ((await f.locator('#payment-numberInput').count()) > 0) form = f
+        return form !== undefined
+      },
+      { intervals: BACKOFF, timeout: 60_000, message: "Stripe's card form" },
+    )
+    .toBe(true)
+  const f = form as Frame
+  await f.locator('#payment-numberInput').fill(card)
+  await f.locator('#payment-expiryInput').fill('12 / 34')
+  await f.locator('#payment-cvcInput').fill('123')
+  await f.locator('#payment-nameInput').fill(`${who.firstName} ${who.lastName}`)
+  const country = f.locator('#payment-countryInput')
   if (await country.isVisible()) await country.selectOption('GB')
-  const postcode = donor.locator('#billingPostalCode')
+  const postcode = f.locator('#payment-postalCodeInput')
   if (await postcode.isVisible()) await postcode.fill(HOME.postcode)
-  await donor.getByTestId('hosted-payment-submit-button').click()
+  const link = f.locator('#payment-linkOptInInput')
+  if ((await link.count()) > 0 && (await link.isChecked()))
+    await link.uncheck({ force: true })
+  await f.getByTestId('payment-form-submit-button').click()
 }
 
 /** Pay on Stripe's page with `card`, and come back to the thank-you. */
