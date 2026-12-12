@@ -639,8 +639,9 @@ impl Api {
                     "account": account,
                     "use_case": {
                         "type": "account_onboarding",
+                        // No `configurations`: the sandbox (2026-12-12,
+                        // 2026-10-28.endive) refuses it as an unknown field.
                         "account_onboarding": {
-                            "configurations": ["merchant"],
                             "refresh_url": refresh_url,
                             "return_url": return_url
                         }

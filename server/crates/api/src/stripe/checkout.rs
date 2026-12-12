@@ -84,7 +84,9 @@ pub async fn create(api: &Api, s: &NewSession<'_>) -> Result<Session, CallError>
     let form = [
         ("mode", "payment"),
         ("submit_type", "donate"),
-        ("payment_method_types[0]", "card"),
+        // `payment_method_types` is gone from Checkout Sessions since
+        // 2026-09-30.endive (the sandbox refused it, 2026-12-12).
+        ("allowed_payment_method_types[0]", "card"),
         ("line_items[0][quantity]", "1"),
         ("line_items[0][price_data][currency]", "gbp"),
         ("line_items[0][price_data][unit_amount]", amount.as_str()),
