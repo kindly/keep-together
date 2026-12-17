@@ -680,6 +680,23 @@ machine needs a restart, restart it (`fly apps restart keep-prod`).
 Then check `/healthz`'s `diskTotalBytes` and the next health run. To see
 what grew, read the daily `data usage:` lines in `fly logs`.
 
+### Memory
+
+Every machine has 512 MB. keep-qc was OOM-killed on 2026-12-17 (Fly's
+event log: `exit_code=137,oom_killed=true`; the run saw 502s): its api
+held 280 MB at rest, mostly 20 MB anonymous regions. Those were sign-ins:
+argon2 allocates 19 MiB per hash, and glibc, after the first large free,
+raises its mmap threshold and serves later ones from per-thread arenas
+it keeps. The api now pins the threshold at start (`main.rs`,
+`large_allocations_returned`). One local QC run, the api's RSS at the
+end: 210 MB before, 64 MB after; mimalloc instead changed nothing, and
+neither did fewer open org files (`KEEP_MAX_OPEN_ORGS=4`): an open
+empty org file costs about 40 KB.
+
+To look again: `fly machine status <id> -a <app>` (event log, for
+`oom_killed`), and in `fly ssh console`, the api's `VmRSS` in
+`/proc/$(pidof api)/status` and its large regions in `smaps`.
+
 ## Staging
 
 **Kept between deploys.** `keep-staging` runs `KEEP_RESET_SEED=riverside`
