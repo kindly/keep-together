@@ -60,8 +60,27 @@ fn env<T: std::str::FromStr>(name: &str, default: T) -> T {
     }
 }
 
+/// Large allocations always come from `mmap`, so freeing one gives it
+/// back. Left to itself glibc raises its mmap threshold after the first
+/// large free, and from then on each sign-in's argon2 block (19 MiB) was
+/// carved from a per-thread arena and kept: keep-qc's api reached 280 MB
+/// of mostly 20 MB arena regions and was OOM-killed on its 512 MB machine
+/// (2026-12-17). Setting the threshold turns that adjustment off. One
+/// local QC run: 210 MB at the end without this, 64 MB with it.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn large_allocations_returned() {
+    // SAFETY: mallopt only changes malloc's tunables; no pointers.
+    if unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024) } != 1 {
+        eprintln!("mallopt(M_MMAP_THRESHOLD) refused: memory may grow with sign-ins");
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn large_allocations_returned() {}
+
 #[tokio::main]
 async fn main() {
+    large_allocations_returned();
     let _sentry = api::observe::init_sentry();
     let dir: String = env("KEEP_DATA_DIR", "data".into());
     let bind: IpAddr = env("KEEP_BIND", IpAddr::from([127, 0, 0, 1]));
