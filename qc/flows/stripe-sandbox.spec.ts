@@ -224,18 +224,55 @@ async function toStripe(
  * wants a phone number.
  */
 async function realCheckout(donor: Page, who: Who, card: string) {
+  // Stripe swaps its frames while the page settles: a frame found here
+  // may be detached by the time it's read or filled (keep-qc nightly,
+  // 2026-12-15). So the frame is looked for again and the form refilled
+  // (fill replaces) until it holds. The submit isn't retried: once it's
+  // clicked the page leaves, and its frames with it.
+  for (let attempt = 1; ; attempt++) {
+    const f = await cardForm(donor)
+    try {
+      await fillCard(f, who, card)
+    } catch (e) {
+      if (attempt >= 3 || !detached(e)) throw e
+      continue
+    }
+    await f.getByTestId('payment-form-submit-button').click()
+    return
+  }
+}
+
+function detached(e: unknown) {
+  return e instanceof Error && /detached/i.test(e.message)
+}
+
+/** The frame holding Stripe's card field, skipping any that detach. */
+async function cardForm(donor: Page): Promise<Frame> {
   let form: Frame | undefined
   await expect
     .poll(
       async () => {
-        for (const f of donor.frames())
-          if ((await f.locator('#payment-numberInput').count()) > 0) form = f
+        form = undefined
+        for (const f of donor.frames()) {
+          if (f.isDetached()) continue
+          const n = await f
+            .locator('#payment-numberInput')
+            .count()
+            .catch((e: unknown) => {
+              if (detached(e)) return 0
+              throw e
+            })
+          if (n > 0) form = f
+        }
         return form !== undefined
       },
       { intervals: BACKOFF, timeout: 60_000, message: "Stripe's card form" },
     )
     .toBe(true)
-  const f = form as Frame
+  return form as Frame
+}
+
+async function fillCard(f: Frame, who: Who, card: string) {
   await f.locator('#payment-numberInput').fill(card)
   await f.locator('#payment-expiryInput').fill('12 / 34')
   await f.locator('#payment-cvcInput').fill('123')
@@ -247,7 +284,6 @@ async function realCheckout(donor: Page, who: Who, card: string) {
   const link = f.locator('#payment-linkOptInInput')
   if ((await link.count()) > 0 && (await link.isChecked()))
     await link.uncheck({ force: true })
-  await f.getByTestId('payment-form-submit-button').click()
 }
 
 /** Pay on Stripe's page with `card`, and come back to the thank-you. */
