@@ -3,7 +3,7 @@
 <sv-prose id="b1">
 # Plan: broadcast email — consent, mailings, a block editor
 
-*Drafted by the controller, 2026-12-17. Round 1 answered by the human the same day (in chat, not on this page). Round 2 open below.*
+*Drafted by the controller, 2026-12-17. Rounds 1 and 2 answered by the human the same day (in chat, not on this page). **Confirmed: ready for building, C1 first.***
 
 ## Design tree
 
@@ -22,7 +22,7 @@
 - **Tracking: delivery only.** Sent, delivered, bounced, complained, unsubscribed. No open pixel, no rewritten links.
 - **Lists: group-defined purposes.** Every group starts with "News and appeals" and can add more ("Events", "Volunteering"). Consent and unsubscribe are per purpose.
 
-**Proposed by the controller (round 2 asks the human to confirm)**
+**Confirmed in round 2** (2026-12-17; the controller's proposals, as suggested except the cap)
 
 - **The email is our own JSON block document, rendered on the server.** Blocks: heading, text (bold, italic, links, lists), image, button, divider, spacer, two columns (each holding the same blocks), and a "Donate" button that links to the group's `/give` page. Rendered in Rust: blocks → MJML → HTML with `mrml` (MIT, a Rust MJML), plus a plain-text copy derived from the same blocks. The editor is ours (React, dnd-kit), so stored documents, preview and sent mail all come from one renderer. Off-the-shelf editors were looked at (easy-email: upkeep unclear; Templatical: not MIT; Unlayer, email-builder-js: browser-side HTML we'd have to trust and re-render).
 - **The footer isn't editable:** the group's name and postal address (PECR: the sender must be identifiable), why the reader gets it ("you agreed to News and appeals on 3 May 2026"), and the unsubscribe link.
@@ -31,7 +31,7 @@
 - **Donation page:** one unticked box per public purpose under the Gift Aid section; recorded with the gift, the wording version shown, in the same transaction.
 - **Audience:** one purpose (required), optionally narrowed by dropdown-field values (any of / none of). Always excluded, and counted on screen: no consent, suppressed, no email, deceased, archived, anonymised, on hold. Recipients are snapshotted when the mailing is sent.
 - **Sending:** a job, one org at a time, throttled to the SES rate; one row per recipient with its status. Test send to yourself before the real send. No scheduling in v1.
-- **Guards:** a per-group daily cap (default 2,000), and an automatic pause of a group's marketing when its bounce rate passes 5% or complaints pass 0.1% over the last 1,000 sends (SES Tenants does the account-side half). Staff see why it paused.
+- **Guards:** a per-group daily cap of 500 (human, round 2), and an automatic pause of a group's marketing when its bounce rate passes 5% or complaints pass 0.1% over the last 1,000 sends (SES Tenants does the account-side half). Staff see why it paused.
 </sv-prose>
 
 <sv-prose id="b2">
@@ -88,12 +88,12 @@ Schema: new tables only, so no loosen/backfill/tighten split except the seeded p
 </sv-prose>
 
 <sv-prose id="b3">
-## Round 2 (open)
+## Round 2 (answered 2026-12-17)
 
-1. **Own block document rendered with mrml in Rust, editor built by us** (recommended) — or adopt an existing editor's format?
-2. **Double opt-in on the public sign-up form** (recommended) — or single opt-in?
-3. **Guards:** a daily cap of 2,000 per group and auto-pause at 5% bounces / 0.1% complaints — numbers OK?
-4. **Order:** C1 consent log first (useful alone: groups can start recording consent now), then C4/C6 in parallel, then the editor and send.
+1. Own block document rendered with mrml in Rust, editor built by us: **yes**.
+2. Double opt-in on the public sign-up form: **yes**.
+3. Guards: **daily cap 500 per group**; auto-pause at 5% bounces / 0.1% complaints over the last 1,000 sends: **yes**.
+4. Order: **C1 consent log first**, then C2/C3 capture ∥ C4 transport ∥ C6 renderer, then C7 editor, C8 send, C9 report, C10.
 </sv-prose>
 
 </sv-page>
